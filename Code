@@ -1,1 +1,336 @@
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.List;
 
+// -----------------------------
+// Book Class
+// -----------------------------
+class Book implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private int id;
+    private String title;
+    private String author;
+    private boolean available;
+
+    public Book(int id, String title, String author) {
+        this.id = id;
+        this.title = title;
+        this.author = author;
+        this.available = true;
+    }
+
+    public int getId() { return id; }
+    public String getTitle() { return title; }
+    public String getAuthor() { return author; }
+    public boolean isAvailable() { return available; }
+    public void setAvailable(boolean available) { this.available = available; }
+
+    @Override
+    public String toString() {
+        return id + " - " + title + " by " + author + " [" + (available ? "Available" : "Issued") + "]";
+    }
+}
+
+// -----------------------------
+// Library Class
+// -----------------------------
+class Library implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private List<Book> books = new ArrayList<>();
+    private int nextId = 1;
+
+    public Book addBook(String title, String author) {
+        Book b = new Book(nextId++, title, author);
+        books.add(b);
+        return b;
+    }
+
+    public boolean removeBook(int id) {
+        return books.removeIf(b -> b.getId() == id);
+    }
+
+    public Book findById(int id) {
+        for (Book b : books) {
+            if (b.getId() == id) return b;
+        }
+        return null;
+    }
+
+    public List<Book> search(String query) {
+        query = query.toLowerCase();
+        List<Book> result = new ArrayList<>();
+        for (Book b : books) {
+            if (String.valueOf(b.getId()).contains(query)
+                || b.getTitle().toLowerCase().contains(query)
+                || b.getAuthor().toLowerCase().contains(query)) {
+                result.add(b);
+            }
+        }
+        return result;
+    }
+
+    public boolean issueBook(int id) {
+        Book b = findById(id);
+        if (b != null && b.isAvailable()) {
+            b.setAvailable(false);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean returnBook(int id) {
+        Book b = findById(id);
+        if (b != null && !b.isAvailable()) {
+            b.setAvailable(true);
+            return true;
+        }
+        return false;
+    }
+
+    public List<Book> getAllBooks() {
+        return new ArrayList<>(books);
+    }
+
+    // Save and load
+    public static Library loadFromFile(String fileName) {
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(fileName))) {
+            return (Library) ois.readObject();
+        } catch (Exception e) {
+            return new Library();
+        }
+    }
+
+    public void saveToFile(String fileName) throws IOException {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(fileName))) {
+            oos.writeObject(this);
+        }
+    }
+}
+
+// -----------------------------
+// Main GUI Class
+// -----------------------------
+public class Project extends JFrame {
+    private static final String DATA_FILE = "library.dat";
+    private Library library;
+    private JTable table;
+    private DefaultTableModel tableModel;
+    private JTextField tfTitle, tfAuthor, tfSearch, tfIdAction;
+
+    public Project() {
+        library = Library.loadFromFile(DATA_FILE);
+        initUI();
+        refreshTable(library.getAllBooks());
+    }
+
+    private void initUI() {
+        setTitle("Library Management System - Mini Project");
+        setSize(850, 500);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        // ---- Add Panel ----
+        JPanel addPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        addPanel.setBorder(BorderFactory.createTitledBorder("Add New Book"));
+        tfTitle = new JTextField(15);
+        tfAuthor = new JTextField(12);
+        JButton btnAdd = new JButton("Add Book");
+        btnAdd.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                addBook();
+            }
+        });
+        addPanel.add(new JLabel("Title:"));
+        addPanel.add(tfTitle);
+        addPanel.add(new JLabel("Author:"));
+        addPanel.add(tfAuthor);
+        addPanel.add(btnAdd);
+
+        // ---- Table ----
+        tableModel = new DefaultTableModel(new Object[]{"ID", "Title", "Author", "Status"}, 0) {
+            @Override
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        table = new JTable(tableModel);
+        JScrollPane scrollPane = new JScrollPane(table);
+
+        // ---- Right Panel ----
+        JPanel rightPanel = new JPanel();
+        rightPanel.setLayout(new BoxLayout(rightPanel, BoxLayout.Y_AXIS));
+        rightPanel.setBorder(BorderFactory.createTitledBorder("Actions"));
+
+        tfSearch = new JTextField();
+        JButton btnSearch = new JButton("Search");
+        btnSearch.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                searchBooks();
+            }
+        });
+
+        tfIdAction = new JTextField();
+        tfIdAction.setMaximumSize(new Dimension(Integer.MAX_VALUE, 25));
+
+        JButton btnIssue = new JButton("Issue Book");
+        btnIssue.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                issueBook();
+            }
+        });
+
+        JButton btnReturn = new JButton("Return Book");
+        btnReturn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                returnBook();
+            }
+        });
+
+        JButton btnDelete = new JButton("Delete Book");
+        btnDelete.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                deleteBook();
+            }
+        });
+
+        JButton btnSave = new JButton("Save Data");
+        btnSave.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                saveData();
+            }
+        });
+
+        JButton btnRefresh = new JButton("Refresh");
+        btnRefresh.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                refreshTable(library.getAllBooks());
+            }
+        });
+
+        rightPanel.add(new JLabel("Search (id/title/author):"));
+        rightPanel.add(tfSearch);
+        rightPanel.add(btnSearch);
+        rightPanel.add(Box.createVerticalStrut(10));
+        rightPanel.add(new JLabel("Book ID:"));
+        rightPanel.add(tfIdAction);
+        rightPanel.add(btnIssue);
+        rightPanel.add(btnReturn);
+        rightPanel.add(btnDelete);
+        rightPanel.add(Box.createVerticalStrut(10));
+        rightPanel.add(btnRefresh);
+        rightPanel.add(btnSave);
+
+        add(addPanel, BorderLayout.NORTH);
+        add(scrollPane, BorderLayout.CENTER);
+        add(rightPanel, BorderLayout.EAST);
+
+        // Double-click on row to issue/return
+        table.addMouseListener(new MouseAdapter() {
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    int r = table.getSelectedRow();
+                    if (r >= 0) {
+                        int id = Integer.parseInt(tableModel.getValueAt(r, 0).toString());
+                        Book b = library.findById(id);
+                        if (b != null) {
+                            if (b.isAvailable())
+                                library.issueBook(id);
+                            else
+                                library.returnBook(id);
+                            refreshTable(library.getAllBooks());
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // ---- Actions ----
+    private void addBook() {
+        String title = tfTitle.getText().trim();
+        String author = tfAuthor.getText().trim();
+        if (title.isEmpty() || author.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Enter both title and author!");
+            return;
+        }
+        Book b = library.addBook(title, author);
+        refreshTable(library.getAllBooks());
+        tfTitle.setText("");
+        tfAuthor.setText("");
+        JOptionPane.showMessageDialog(this, "Added Book with ID: " + b.getId());
+    }
+
+    private void searchBooks() {
+        String q = tfSearch.getText().trim();
+        if (q.isEmpty())
+            refreshTable(library.getAllBooks());
+        else
+            refreshTable(library.search(q));
+    }
+
+    private void issueBook() {
+        try {
+            int id = Integer.parseInt(tfIdAction.getText().trim());
+            boolean ok = library.issueBook(id);
+            refreshTable(library.getAllBooks());
+            JOptionPane.showMessageDialog(this, ok ? "Book Issued!" : "Not available or invalid ID!");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Enter valid Book ID!");
+        }
+    }
+
+    private void returnBook() {
+        try {
+            int id = Integer.parseInt(tfIdAction.getText().trim());
+            boolean ok = library.returnBook(id);
+            refreshTable(library.getAllBooks());
+            JOptionPane.showMessageDialog(this, ok ? "Book Returned!" : "Invalid or already available!");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Enter valid Book ID!");
+        }
+    }
+
+    private void deleteBook() {
+        try {
+            int id = Integer.parseInt(tfIdAction.getText().trim());
+            boolean ok = library.removeBook(id);
+            refreshTable(library.getAllBooks());
+            JOptionPane.showMessageDialog(this, ok ? "Book Deleted!" : "Book not found!");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Enter valid Book ID!");
+        }
+    }
+
+    private void saveData() {
+        try {
+            library.saveToFile(DATA_FILE);
+            JOptionPane.showMessageDialog(this, "Data saved successfully!");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Error saving data!");
+        }
+    }
+
+    private void refreshTable(List<Book> books) {
+        tableModel.setRowCount(0);
+        for (Book b : books) {
+            tableModel.addRow(new Object[] {
+                b.getId(), b.getTitle(), b.getAuthor(),
+                b.isAvailable() ? "Available" : "Issued"
+            });
+        }
+    }
+
+    // ---- Main Method ----
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                new Project().setVisible(true);
+            }
+        });
+    }
+}
